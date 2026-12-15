@@ -7,6 +7,9 @@ const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 app.disable('x-powered-by');
+// Vercel, Render and similar hosts sit behind one proxy. Trusting it lets req.secure see
+// HTTPS, so the sign-in cookie is marked Secure there.
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '64kb' }));
 
 app.get('/healthz', (req, res) => res.type('text').send('ok'));

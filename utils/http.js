@@ -4,4 +4,6 @@
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next);
 const bad = (res, msg, status = 400) => res.status(status).json({ error: msg });
 
-module.exports = { wrap, bad };
+const NO_TRIP = 'This trip was deleted, or it isn’t shared with you.';
+
+module.exports = { wrap, bad, NO_TRIP };

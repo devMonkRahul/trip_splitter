@@ -87,10 +87,10 @@ expenseSchema.statics.involving = function (tripId, memberId) {
   });
 };
 
-// Map of tripId -> { count, spent } over expenses (settlements are not spending).
-expenseSchema.statics.totalsByTrip = async function () {
+// Map of tripId -> { count, spent } over the given trips' expenses (settlements are not spending).
+expenseSchema.statics.totalsByTrip = async function (tripIds) {
   const rows = await this.aggregate([
-    { $match: { kind: 'expense' } },
+    { $match: { kind: 'expense', tripId: { $in: tripIds } } },
     { $group: { _id: '$tripId', count: { $sum: 1 }, spent: { $sum: '$amount' } } }
   ]);
   return new Map(rows.map((r) => [r._id, r]));

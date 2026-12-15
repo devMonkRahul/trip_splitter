@@ -240,18 +240,59 @@ dialog.gate::backdrop{background:var(--bg)}
 .gate p{margin:0 0 1rem;color:var(--muted)}
 .gate .btn{width:100%;margin-top:.75rem}
 
+/* Sign in */
+.auth-card{margin-top:1.75rem;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1.25rem}
+.auth-card .seg{margin-bottom:1.25rem}
+.auth-card .btn{width:100%}
+.auth-foot{margin:1rem 0 0;font-size:.9375rem;color:var(--muted)}
+.field-note{display:block;margin-top:.35rem;font-size:.875rem;font-weight:500;color:var(--muted)}
+.field-note:empty{display:none}
+.account{display:inline-flex;align-items:center;gap:.6rem;min-width:0}
+.account-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.link-btn{background:none;border:0;padding:0;color:var(--ink);font-weight:650;font-size:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;cursor:pointer;white-space:nowrap}
+.link-btn:hover{text-decoration-color:var(--ink)}
+
+/* People: tap a name to edit it or add an email */
+.chip-main{display:inline-flex;align-items:center;gap:.45rem;background:none;border:0;padding:0;border-radius:999px;font-weight:550;cursor:pointer;text-align:left}
+.chip-main:hover .chip-name{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.chip-tag{color:var(--muted);font-weight:500}
+.chip-at{color:var(--muted);font-weight:600;font-size:.8125rem;margin-left:.25rem}
+.add-person{display:grid;grid-template-columns:1fr 1fr auto;gap:.5rem}
+@media (max-width:32rem){
+  .add-person{grid-template-columns:1fr auto}
+  .add-person #memberName{grid-column:1 / -1}
+}
+
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation:none !important;transition:none !important}
 }
 </style>
 </head>
 <body>
+<main class="app" id="authView" hidden>
+  <h1 class="page-title">Trip splitter</h1>
+  <p class="summary">Split trip expenses with friends. Sign in to see your trips, including the ones friends have added you to.</p>
+  <form class="auth-card" id="authForm" novalidate>
+    <div class="seg" role="radiogroup" aria-label="Sign in or create an account">
+      <label><input type="radio" name="authMode" value="signin" checked><span>Sign in</span></label>
+      <label><input type="radio" name="authMode" value="signup"><span>Create account</span></label>
+    </div>
+    <label class="field" id="aNameField" hidden><span>Your name</span><input id="aName" type="text" maxlength="40" autocomplete="name"></label>
+    <label class="field"><span>Email</span><input id="aEmail" type="email" maxlength="254" autocomplete="email" spellcheck="false"></label>
+    <label class="field"><span>Password</span><input id="aPassword" type="password" maxlength="200" autocomplete="current-password"><small class="field-note" id="aPasswordNote" hidden>At least 8 characters.</small></label>
+    <p class="form-error" id="authError" role="alert"></p>
+    <button type="submit" class="btn btn-primary" id="authSubmit">Sign in</button>
+    <p class="auth-foot">If a friend added your email to a trip, it shows up here once you sign in with that email.</p>
+  </form>
+</main>
+
 <main class="app" id="tripsView" hidden>
   <header>
     <h1 class="page-title">Trips</h1>
     <p class="summary" id="tripsSummary">Loading trips…</p>
     <div class="meta-row">
       <span class="sync" id="tripsSync" data-mode="connecting"><span class="dot"></span><span class="sync-text">Connecting…</span></span>
+      <span class="account" id="account" hidden><span class="account-name" id="accountName"></span><button type="button" class="link-btn" id="signOut">Sign out</button></span>
     </div>
   </header>
 
@@ -290,9 +331,11 @@ dialog.gate::backdrop{background:var(--bg)}
       <h2 id="peopleH">People</h2>
       <p class="hint" id="peopleHint"></p>
       <ul class="chips" id="memberList"></ul>
-      <form class="add-row" id="addMember" autocomplete="off">
+      <form class="add-row add-person" id="addMember" autocomplete="off" novalidate>
         <label class="sr" for="memberName">Name</label>
         <input id="memberName" type="text" maxlength="40" placeholder="Add a name">
+        <label class="sr" for="memberEmail">Email (optional)</label>
+        <input id="memberEmail" type="email" maxlength="254" placeholder="Email (optional)" spellcheck="false">
         <button type="submit" class="btn btn-quiet">Add</button>
       </form>
     </section>
@@ -303,9 +346,9 @@ dialog.gate::backdrop{background:var(--bg)}
       <div id="expenseList"></div>
     </section>
 
-    <section class="block danger-zone" aria-label="Delete trip">
+    <section class="block danger-zone" id="dangerZone" aria-label="Delete trip">
       <button type="button" class="btn btn-danger" id="deleteTrip">Delete this trip</button>
-      <p class="hint">Removes the trip, its people and all its expenses for everyone. This can’t be undone.</p>
+      <p class="hint" id="deleteHint"></p>
     </section>
   </div>
 
@@ -364,6 +407,22 @@ dialog.gate::backdrop{background:var(--bg)}
   </form>
 </dialog>
 
+<dialog class="sheet" id="personSheet" aria-labelledby="personTitle">
+  <form class="sheet-body" id="personForm" novalidate>
+    <div class="sheet-head">
+      <h2 id="personTitle">Edit person</h2>
+      <button type="button" class="icon-btn" id="closePerson" aria-label="Close">×</button>
+    </div>
+    <label class="field"><span>Name</span><input id="pName" type="text" maxlength="40" autocomplete="off"></label>
+    <label class="field"><span>Email (optional)</span><input id="pEmail" type="email" maxlength="254" autocomplete="off" spellcheck="false" placeholder="name@example.com"><small class="field-note" id="personNote"></small></label>
+    <p class="form-error" id="personError" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn btn-danger" id="removePerson" hidden>Remove</button>
+      <button type="submit" class="btn btn-primary" id="savePerson">Save</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog class="gate" id="gate" aria-labelledby="gateTitle">
   <form id="gateForm" class="field-wrap" autocomplete="off">
     <h2 id="gateTitle">Enter the trip code</h2>
@@ -389,6 +448,8 @@ dialog.gate::backdrop{background:var(--bg)}
 
   var state = {
     mode: 'connecting',          // connecting | db | local
+    user: null,                  // { id, name, email } once signed in
+    authChecked: false,          // false until the server has said whether anyone is signed in
     readOnly: false,
     tripId: null,                // null shows the trips list
     tab: 'expenses',             // the open trip's page: expenses | balances | spending
@@ -400,6 +461,7 @@ dialog.gate::backdrop{background:var(--bg)}
   };
   var backend = null;
   var sheet = $('#sheet');
+  var personSheet = $('#personSheet');
   var form = null;
   var shareEls = {};
 
@@ -468,20 +530,33 @@ dialog.gate::backdrop{background:var(--bg)}
   function cleanMeta(d) {
     d = d || {};
     var cur = CURRENCIES.some(function (c) { return c[0] === d.currency; }) ? d.currency : 'INR';
-    return { name: String(d.name || '').slice(0, 80), currency: cur };
+    return {
+      name: String(d.name || '').slice(0, 80), currency: cur,
+      mine: d.mine === true, ownerName: String(d.ownerName || '').slice(0, 40)
+    };
   }
   var ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function cleanEmail(v) { return String(v == null ? '' : v).trim().toLowerCase().slice(0, 254); }
   function cleanTripSummary(d) {
     d = d || {};
     var m = cleanMeta(d);
     return {
-      id: String(d.id || ''), name: m.name, currency: m.currency,
+      id: String(d.id || ''), name: m.name, currency: m.currency, mine: m.mine, ownerName: m.ownerName,
       people: Number(d.people) || 0, expenses: Number(d.expenses) || 0, spent: Number(d.spent) || 0
     };
   }
   function cleanMember(id, d) {
     d = d || {};
-    return { id: id, name: String(d.name || 'Someone').slice(0, 40), createdAt: Number(d.createdAt) || 0 };
+    return {
+      id: id, name: String(d.name || 'Someone').slice(0, 40),
+      email: typeof d.email === 'string' ? cleanEmail(d.email) : '',
+      createdAt: Number(d.createdAt) || 0
+    };
+  }
+  function cleanUser(d) {
+    d = d || {};
+    return { id: String(d.id || ''), name: String(d.name || '').slice(0, 40), email: cleanEmail(d.email) };
   }
   function cleanExpense(id, d) {
     d = d || {};
@@ -521,11 +596,13 @@ dialog.gate::backdrop{background:var(--bg)}
     try {
       res = await fetch(url, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
     } catch (e) { throw apiError('unavailable'); }
-    if (res.status === 401) { showGate(!!code); throw apiError('locked'); }
     if (!res.ok) {
-      var msg = '';
-      try { msg = (await res.json()).error || ''; } catch (e) {}
-      throw apiError(res.status >= 500 ? 'unavailable' : 'rejected', msg, res.status);
+      var data = {};
+      try { data = (await res.json()) || {}; } catch (e) {}
+      // A 401 is either the trip code (ACCESS_CODE) or a sign-in that has ended. A wrong password is a plain 401.
+      if (res.status === 401 && data.code === 'access_code') { showGate(!!code); throw apiError('locked'); }
+      if (res.status === 401 && data.code === 'signin') { signedOut(); throw apiError('signin'); }
+      throw apiError(res.status >= 500 ? 'unavailable' : 'rejected', String(data.error || ''), res.status);
     }
     return res.status === 204 ? null : res.json();
   }
@@ -545,20 +622,23 @@ dialog.gate::backdrop{background:var(--bg)}
       state.trips = (s.trips || []).map(cleanTripSummary).filter(function (t) { return ID_RE.test(t.id); });
       render();
     }
-    // Loads whichever page is showing: the open trip, or the trips list.
+    // Loads whichever page is showing: the open trip, or the trips list. Nothing to load until someone signs in.
     async function refresh() {
-      var tripId = state.tripId;
+      var tripId = state.tripId, user = state.user;
+      if (!user) return;
+      // Drop the answer if the person switched pages or accounts while it loaded.
+      function stale() { return tripId !== state.tripId || user !== state.user; }
       try {
         var s = await api('GET', tripId ? tripUrl(tripId) : '/api/trips');
-        if (tripId !== state.tripId) return; // the person switched pages while this loaded
+        if (stale()) return;
         var wasOffline = !state.online;
         state.online = true;
         var str = JSON.stringify(s);
         if (str !== last || wasOffline) { last = str; if (tripId) applyTrip(s); else applyTrips(s); }
       } catch (e) {
-        if (tripId !== state.tripId) return;
-        if (tripId && e.status === 404) { toast('That trip no longer exists.'); location.hash = '#/'; return; }
-        if (e.code !== 'locked' && state.online !== false) { state.online = false; render(); }
+        if (stale()) return;
+        if (tripId && e.status === 404) { toast(e.serverMsg || 'That trip no longer exists.'); location.hash = '#/'; return; }
+        if (e.code !== 'locked' && e.code !== 'signin' && state.online !== false) { state.online = false; render(); }
       }
     }
     setInterval(function () { if (!document.hidden) refresh(); }, 4000);
@@ -590,7 +670,8 @@ dialog.gate::backdrop{background:var(--bg)}
     if (!v) return;
     lsSet(LS_CODE, v);
     $('#gate').close();
-    if (backend) backend.refresh();
+    if (!state.authChecked) boot();
+    else if (backend) backend.refresh();
   });
   $('#gate').addEventListener('cancel', function (ev) { ev.preventDefault(); });
 
@@ -604,7 +685,7 @@ dialog.gate::backdrop{background:var(--bg)}
         await sleep(500 + Math.random() * 700);
         try { await fn(); return true; } catch (e2) { e = e2; code = e2 && e2.code; }
       }
-      if (code === 'locked') return false;
+      if (code === 'locked' || code === 'signin') return false;
       if (code === 'rejected') toast(e.serverMsg || 'That change was not accepted.');
       else toast('Could not reach the server, so that change did not save. Try again.');
       return false;
@@ -706,13 +787,32 @@ dialog.gate::backdrop{background:var(--bg)}
   /* ---------- render ---------- */
   function allReady() { return state.ready.meta && state.ready.members && state.ready.expenses; }
 
+  // Until the server has said who is signed in, the page shows its usual loading state.
   function render() {
-    var inTrip = !!state.tripId;
-    $('#tripsView').hidden = inTrip;
+    var showAuth = state.authChecked && !state.user;
+    var inTrip = !showAuth && !!state.tripId;
+    $('#authView').hidden = !showAuth;
+    $('#tripsView').hidden = showAuth || inTrip;
     $('#tripView').hidden = !inTrip;
     $('#dock').hidden = !inTrip;
-    if (inTrip) renderTrip(); else renderTrips();
+    if (showAuth) renderAuth();
+    else if (inTrip) renderTrip(); else renderTrips();
   }
+
+  var authMode = 'signin', authBusy = false;
+  function renderAuth() {
+    var up = authMode === 'signup';
+    document.title = up ? 'Create account' : 'Sign in';
+    $('#aNameField').hidden = !up;
+    $('#aPasswordNote').hidden = !up;
+    $('#aPassword').setAttribute('autocomplete', up ? 'new-password' : 'current-password');
+    var btn = $('#authSubmit');
+    btn.disabled = authBusy;
+    btn.textContent = authBusy ? (up ? 'Creating account…' : 'Signing in…') : (up ? 'Create account' : 'Sign in');
+  }
+
+  // The person on this trip whose email is the signed-in account's, if any.
+  function isMe(m) { return !!(state.user && m.email && m.email === state.user.email); }
 
   function setSync(el, busy, idleText) {
     var offline = state.online === false;
@@ -727,13 +827,17 @@ dialog.gate::backdrop{background:var(--bg)}
     var trips = state.trips || [];
     document.body.classList.toggle('ro', state.readOnly);
     document.title = 'Trips';
-    setSync($('#tripsSync'), busy, 'Shared with everyone who has this link');
+    setSync($('#tripsSync'), busy, 'Your trips and the ones you’re on');
+    $('#account').hidden = !state.user;
+    $('#accountName').textContent = state.user ? state.user.name : '';
+    $('#accountName').title = state.user ? state.user.email : '';
     $('#tripsSummary').textContent = busy ? 'Loading trips…'
-      : !trips.length ? 'Start a trip, add the people on it, then log expenses as they happen.'
+      : !trips.length ? 'Start a trip, add the people on it, then log expenses as they happen. Trips that friends add you to show up here too.'
       : plural(trips.length, 'trip', 'trips') + '. Open one to see who owes what, or start a new one.';
     $('#tripList').replaceChildren.apply($('#tripList'), trips.map(function (t) {
       var sub = plural(t.people, 'person', 'people') + ' · '
-        + (t.expenses ? money(t.spent, t.currency) + ' spent' : 'no expenses yet');
+        + (t.expenses ? money(t.spent, t.currency) + ' spent' : 'no expenses yet')
+        + (!t.mine && t.ownerName ? ' · shared by ' + t.ownerName : '');
       return h('li', null,
         h('a', { class: 'trip-card', href: '#/trip/' + t.id },
           h('span', { class: 'trip-card-main' },
@@ -764,7 +868,9 @@ dialog.gate::backdrop{background:var(--bg)}
     document.title = state.meta.name ? state.meta.name + ' expenses' : 'Trip expenses';
     var cur = $('#currency'); cur.value = state.meta.currency; cur.disabled = ro || busy;
 
-    setSync($('#sync'), busy, 'Shared with everyone who has this link');
+    setSync($('#sync'), busy, state.meta.mine || !state.meta.ownerName
+      ? 'Shared with the people on this trip'
+      : 'Shared with you by ' + state.meta.ownerName);
 
     document.querySelectorAll('#tabs a').forEach(function (a) {
       var tab = a.getAttribute('data-tab');
@@ -782,11 +888,17 @@ dialog.gate::backdrop{background:var(--bg)}
     else summary.replaceChildren(h('b', null, money(total)), ' spent across ' + plural(spent.length, 'expense', 'expenses') + ', shared by ' + plural(members.length, 'person', 'people') + '.');
 
     $('#addBtn').disabled = busy;
-    $('#addMember').querySelector('input').disabled = busy;
-    $('#addMember').querySelector('button').disabled = busy;
+    $('#addMember').querySelectorAll('input, button').forEach(function (el) { el.disabled = busy; });
+    // Only the person who started the trip can delete it.
+    var mine = state.meta.mine;
+    $('#dangerZone').hidden = busy;
     var delTrip = $('#deleteTrip');
+    delTrip.hidden = !mine;
     delTrip.disabled = busy;
     delTrip.textContent = tripDeleteArmed ? 'Tap again to delete the trip' : 'Delete this trip';
+    $('#deleteHint').textContent = mine
+      ? 'Removes the trip, its people and all its expenses for everyone. This can’t be undone.'
+      : 'Only ' + (state.meta.ownerName || 'the person who started this trip') + ' can delete this trip.';
 
     renderPeople(members, busy);
     renderSpending(members, busy, spent.length, total);
@@ -796,14 +908,26 @@ dialog.gate::backdrop{background:var(--bg)}
 
   function renderPeople(members, busy) {
     var involved = involvedIds();
+    var noEmail = members.some(function (m) { return !m.email; });
     $('#peopleHint').textContent = busy ? '' : !members.length
-      ? 'Add everyone on the trip, including yourself.'
-      : members.length === 1 ? 'Add at least one more person to start splitting.' : '';
+      ? 'Add everyone on the trip. Add their email too, and the trip shows up for them when they sign in.'
+      : members.length === 1 ? 'Add at least one more person to start splitting. Add their email too, and the trip shows up for them when they sign in.'
+      : noEmail ? 'Tap a name to add their email, so they can see this trip when they sign in.' : '';
     $('#memberList').replaceChildren.apply($('#memberList'), members.map(function (m) {
       var canRemove = !involved.has(m.id) && !state.readOnly;
       return h('li', { class: 'chip' },
-        avatar(m.id),
-        h('span', { class: 'chip-name', text: m.name }),
+        h('button', {
+          type: 'button', class: 'chip-main', title: m.email || 'No email yet',
+          'aria-label': 'Edit ' + m.name + (m.email ? ', ' + m.email : ', no email'),
+          onclick: function () { openPerson(m); }
+        },
+          avatar(m.id),
+          h('span', { class: 'chip-name' },
+            m.name,
+            isMe(m) ? h('span', { class: 'chip-tag', text: ' (you)' }) : null,
+            m.email && !isMe(m) ? h('span', { class: 'chip-at', 'aria-hidden': 'true', text: '@' }) : null
+          )
+        ),
         canRemove ? h('button', { type: 'button', class: 'chip-x', 'aria-label': 'Remove ' + m.name, onclick: function () { removeMember(m); } }, '×') : null
       );
     }));
@@ -967,6 +1091,7 @@ dialog.gate::backdrop{background:var(--bg)}
   var toastTimer = null;
   function toast(msg) {
     if (sheet.open) { $('#formError').textContent = msg; return; }
+    if (personSheet.open) { $('#personError').textContent = msg; return; }
     var t = $('#toast');
     t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer);
@@ -986,16 +1111,75 @@ dialog.gate::backdrop{background:var(--bg)}
     if (await write(function () { return backend.delExpense(e.id); })) toast('Payment removed');
   }
 
+  // Checks a name and email against the people already on the trip. Returns a message, or ''.
+  function personProblem(name, email, exceptId) {
+    if (!name) return 'Add a name.';
+    if (email && !EMAIL_RE.test(email)) return 'That email doesn’t look right.';
+    var others = state.members.filter(function (m) { return m.id !== exceptId; });
+    if (others.some(function (m) { return m.name.toLowerCase() === name.toLowerCase(); })) return name + ' is already on the trip.';
+    if (email && others.some(function (m) { return m.email === email; })) return email + ' is already on the trip.';
+    return '';
+  }
+
   $('#addMember').addEventListener('submit', async function (ev) {
     ev.preventDefault();
-    var inp = $('#memberName');
+    var inp = $('#memberName'), mail = $('#memberEmail');
     var name = inp.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    var email = cleanEmail(mail.value);
     if (!name) { inp.focus(); return; }
-    var dup = state.members.some(function (m) { return m.name.toLowerCase() === name.toLowerCase(); });
-    if (dup) { toast(name + ' is already on the trip.'); return; }
-    inp.value = '';
-    var ok = await write(function () { return backend.putMember(uid(), { name: name, createdAt: Date.now() }); });
-    if (!ok) inp.value = name; else inp.focus();
+    var problem = personProblem(name, email, null);
+    if (problem) { toast(problem); return; }
+    inp.value = ''; mail.value = '';
+    var ok = await write(function () { return backend.putMember(uid(), { name: name, email: email, createdAt: Date.now() }); });
+    if (!ok) { inp.value = name; mail.value = email; } else inp.focus();
+  });
+
+  /* ---------- person sheet: rename someone, or add or change their email ---------- */
+  var person = null; // { m, armed }
+  function openPerson(m) {
+    if (state.readOnly) return;
+    person = { m: m, armed: false };
+    $('#personTitle').textContent = isMe(m) ? 'You on this trip' : 'Edit ' + m.name;
+    $('#pName').value = m.name;
+    $('#pEmail').value = m.email || '';
+    // A member (not the owner) who changes their own email here would lose the trip.
+    $('#personNote').textContent = isMe(m) && !state.meta.mine
+      ? 'This is how the trip is shared with you. If you change or remove it, the trip leaves your list.'
+      : 'When someone signs in with this email, this trip shows up in their list.';
+    $('#personError').textContent = '';
+    var rm = $('#removePerson');
+    rm.hidden = involvedIds().has(m.id);
+    rm.disabled = false;
+    rm.textContent = 'Remove';
+    $('#savePerson').disabled = false;
+    personSheet.showModal();
+  }
+  $('#closePerson').addEventListener('click', function () { personSheet.close(); });
+  personSheet.addEventListener('click', function (e) { if (e.target === personSheet) personSheet.close(); });
+  $('#personForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (!person) return;
+    var m = person.m;
+    var name = $('#pName').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    var email = cleanEmail($('#pEmail').value);
+    var problem = personProblem(name, email, m.id);
+    if (problem) { $('#personError').textContent = problem; return; }
+    if (name === m.name && email === m.email) { personSheet.close(); return; }
+    var btn = $('#savePerson');
+    btn.disabled = true;
+    var ok = await write(function () { return backend.putMember(m.id, { name: name, email: email, createdAt: m.createdAt || Date.now() }); });
+    btn.disabled = false;
+    if (ok) { personSheet.close(); toast('Saved ' + name); }
+  });
+  $('#removePerson').addEventListener('click', async function () {
+    if (!person) return;
+    var btn = $('#removePerson');
+    if (!person.armed) { person.armed = true; btn.textContent = 'Tap again to remove'; return; }
+    var m = person.m;
+    btn.disabled = true;
+    var ok = await write(function () { return backend.delMember(m.id); });
+    btn.disabled = false;
+    if (ok) { personSheet.close(); toast('Removed ' + m.name); }
   });
 
   var tn = $('#tripName');
@@ -1079,12 +1263,17 @@ dialog.gate::backdrop{background:var(--bg)}
   function route() {
     var r = parseHash();
     if (r.tripId && r.tripId === state.tripId) { showTab(r.tab); return; }
+    load(r);
+  }
+  // Opens the page in `r` from scratch: the trips list, or one trip.
+  function load(r) {
     if (sheet.open) sheet.close();
+    if (personSheet.open) personSheet.close();
     disarmTripDelete();
     spendOpen.clear();
     state.tripId = r.tripId;
     state.tab = r.tab;
-    state.meta = { name: '', currency: 'INR' };
+    state.meta = cleanMeta(null);
     state.members = [];
     state.expenses = [];
     state.ready = { meta: false, members: false, expenses: false };
@@ -1093,6 +1282,85 @@ dialog.gate::backdrop{background:var(--bg)}
     window.scrollTo(0, 0);
     backend.refresh();
   }
+
+  /* ---------- accounts ---------- */
+  // Asks the server who is signed in. Until it answers, the page shows its loading state.
+  async function boot() {
+    try {
+      var r = await api('GET', '/api/auth/me');
+      if (r && r.user) signedIn(r.user); else signedOut();
+    } catch (e) {
+      if (e.code === 'locked') return; // the trip code gate calls boot() again once the code is in
+      state.online = false; render();
+      setTimeout(boot, 4000);
+    }
+  }
+  function signedIn(user) {
+    state.user = cleanUser(user);
+    state.authChecked = true;
+    state.online = true;
+    state.trips = null; // never show a list loaded for someone else
+    load(parseHash());
+  }
+  function signedOut() {
+    if (state.authChecked && !state.user) return;
+    state.user = null;
+    state.authChecked = true;
+    state.online = true;
+    state.trips = null;
+    state.members = [];
+    state.expenses = [];
+    if (sheet.open) sheet.close();
+    if (personSheet.open) personSheet.close();
+    $('#aPassword').value = '';
+    $('#authError').textContent = '';
+    render();
+  }
+
+  document.querySelectorAll('input[name=authMode]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      if (!r.checked) return;
+      authMode = r.value;
+      $('#authError').textContent = '';
+      renderAuth();
+      (authMode === 'signup' && !$('#aName').value ? $('#aName') : $('#aEmail')).focus();
+    });
+  });
+  $('#authForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (authBusy) return;
+    var up = authMode === 'signup';
+    var err = function (msg) { $('#authError').textContent = msg; };
+    var name = $('#aName').value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    var email = cleanEmail($('#aEmail').value);
+    var password = $('#aPassword').value;
+    err('');
+    if (up && !name) { $('#aName').focus(); return err('Add your name. It’s what friends see on trips.'); }
+    if (!EMAIL_RE.test(email)) { $('#aEmail').focus(); return err('Enter your email address.'); }
+    if (!password) { $('#aPassword').focus(); return err('Enter your password.'); }
+    if (up && password.length < 8) { $('#aPassword').focus(); return err('Use at least 8 characters for your password.'); }
+    authBusy = true; renderAuth();
+    try {
+      var r = up
+        ? await api('POST', '/api/auth/signup', { name: name, email: email, password: password })
+        : await api('POST', '/api/auth/login', { email: email, password: password });
+      $('#aPassword').value = '';
+      authBusy = false;
+      signedIn(r.user);
+    } catch (e) {
+      authBusy = false; renderAuth();
+      if (e.code === 'locked') return;
+      err(e.code === 'rejected' ? (e.serverMsg || 'That didn’t work. Check your details and try again.')
+        : 'Couldn’t reach the server. Try again in a moment.');
+    }
+  });
+  $('#signOut').addEventListener('click', async function () {
+    var btn = $('#signOut');
+    btn.disabled = true;
+    try { await api('POST', '/api/auth/logout'); signedOut(); }
+    catch (e) { if (e.code !== 'locked') toast('Couldn’t sign out. Try again.'); }
+    btn.disabled = false;
+  });
 
   /* ---------- expense sheet ---------- */
   function openSheet(e) {
@@ -1119,8 +1387,9 @@ dialog.gate::backdrop{background:var(--bg)}
     $('#fAmount').value = e ? plain(e.amount) : '';
     var sel = $('#fPaidBy');
     sel.replaceChildren.apply(sel, members.map(function (m) { return h('option', { value: m.id, text: m.name }); }));
+    var me = members.filter(isMe)[0];
     var payer = e ? e.paidBy : lsGet(LS_PAYER);
-    if (!byId[payer]) payer = members[0] && members[0].id;
+    if (!byId[payer]) payer = (me || members[0] || {}).id;
     sel.value = payer;
     $('#fDate').value = e ? e.date : todayISO();
     document.querySelectorAll('input[name=split]').forEach(function (r) { r.checked = r.value === form.mode; });
@@ -1300,6 +1569,7 @@ dialog.gate::backdrop{background:var(--bg)}
   backend = serverBackend();
   window.addEventListener('hashchange', route);
   route();
+  boot();
 })();
 </script>
 </body>
