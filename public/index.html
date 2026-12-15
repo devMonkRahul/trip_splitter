@@ -217,8 +217,10 @@ h2{font-size:.6875rem;font-weight:600;letter-spacing:.16em;text-transform:upperc
 
 /* Dock */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:4;display:flex;justify-content:center;padding:.85rem 1.5rem calc(1.1rem + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--hair)}
-.fab{width:min(100%,33rem);min-height:54px;font-weight:600;font-size:1rem;letter-spacing:.02em;background:var(--accent);color:var(--accent-ink);border:0;border-radius:14px;cursor:pointer}
+.dock-row{display:flex;gap:.75rem;width:min(100%,33rem)}
+.fab{flex:1;min-height:54px;font-weight:600;font-size:1rem;letter-spacing:.02em;background:var(--accent);color:var(--accent-ink);border:0;border-radius:14px;cursor:pointer}
 .fab:disabled{opacity:.6;cursor:not-allowed}
+.fab-alt{flex:none;padding:0 1.25rem;background:transparent;color:var(--gold);border:1px solid var(--paid)}
 body.ro .dock, body.ro .add-row, body.ro .chip-x, body.ro .settle .btn, body.ro .danger-zone{display:none}
 
 .toast{position:fixed;left:50%;bottom:calc(6.5rem + env(safe-area-inset-bottom,0px));transform:translate(-50%,8px);background:var(--ink);color:var(--bg);padding:.65rem 1rem;border-radius:12px;font-weight:500;font-size:.9375rem;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100% - 3rem);text-align:center;z-index:5}
@@ -233,6 +235,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
 .sheet-body{display:block;overflow:auto;max-height:92vh;max-height:92dvh;padding:1.25rem 1.5rem calc(1.4rem + env(safe-area-inset-bottom,0px))}
 .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1.1rem}
 .sheet-head h2{margin:0;font-family:var(--serif);font-size:1.6rem;font-weight:400;letter-spacing:-.01em;text-transform:none;color:var(--ink)}
+.sheet-body > .hint{margin-bottom:1.1rem}
 .icon-btn{width:44px;height:44px;border-radius:50%;border:0;background:var(--track);font-size:1.3rem;line-height:1;cursor:pointer}
 .field{display:block;margin:0 0 1.1rem;border:0;padding:0;min-width:0}
 .field > span, .field > legend{display:block;font-size:.6875rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:.5rem;padding:0}
@@ -402,7 +405,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
   </div>
 </main>
 
-<div class="dock" id="dock" hidden><button class="fab" id="addBtn" type="button">Add expense</button></div>
+<div class="dock" id="dock" hidden><div class="dock-row"><button class="fab fab-alt" id="payBtn" type="button">Add payment</button><button class="fab" id="addBtn" type="button">Add expense</button></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <dialog class="sheet" id="sheet" aria-labelledby="sheetTitle">
@@ -450,6 +453,26 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
   </form>
 </dialog>
 
+<dialog class="sheet" id="paySheet" aria-labelledby="payTitle">
+  <form class="sheet-body" id="payForm" novalidate>
+    <div class="sheet-head">
+      <h2 id="payTitle">Add payment</h2>
+      <button type="button" class="icon-btn" id="closePay" aria-label="Close">×</button>
+    </div>
+    <p class="hint">Money one person gave another. It changes balances, not spending.</p>
+    <div class="field-row">
+      <label class="field"><span>From</span><select id="payFrom"></select></label>
+      <label class="field"><span>To</span><select id="payTo"></select></label>
+    </div>
+    <label class="field"><span>Amount</span><input id="payAmount" class="amount-in" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></label>
+    <label class="field"><span>Date</span><input id="payDate" type="date"></label>
+    <p class="form-error" id="payError" role="alert"></p>
+    <div class="sheet-actions">
+      <button type="submit" class="btn btn-primary" id="savePay">Add payment</button>
+    </div>
+  </form>
+</dialog>
+
 <script>
 (function () {
   'use strict';
@@ -479,6 +502,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
   var backend = null;
   var sheet = $('#sheet');
   var personSheet = $('#personSheet');
+  var paySheet = $('#paySheet');
   var form = null;
   var shareEls = {};
 
@@ -886,6 +910,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
     else summary.replaceChildren(h('b', null, money(total)), ' spent across ' + plural(spent.length, 'expense', 'expenses') + ', shared by ' + plural(members.length, 'person', 'people') + '.');
 
     $('#addBtn').disabled = busy;
+    $('#payBtn').disabled = busy;
     $('#addMember').querySelectorAll('input, button').forEach(function (el) { el.disabled = busy; });
     // Only the person who started the trip can delete it.
     var mine = state.meta.mine;
@@ -1090,6 +1115,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
   function toast(msg) {
     if (sheet.open) { $('#formError').textContent = msg; return; }
     if (personSheet.open) { $('#personError').textContent = msg; return; }
+    if (paySheet.open) { $('#payError').textContent = msg; return; }
     var t = $('#toast');
     t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer);
@@ -1267,6 +1293,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
   function load(r) {
     if (sheet.open) sheet.close();
     if (personSheet.open) personSheet.close();
+    if (paySheet.open) paySheet.close();
     disarmTripDelete();
     spendOpen.clear();
     state.tripId = r.tripId;
@@ -1309,6 +1336,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
     state.expenses = [];
     if (sheet.open) sheet.close();
     if (personSheet.open) personSheet.close();
+    if (paySheet.open) paySheet.close();
     $('#aPassword').value = '';
     $('#authError').textContent = '';
     render();
@@ -1557,6 +1585,52 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
       sheet.close();
       toast(isEdit ? 'Changes saved' : 'Expense added');
     }
+  });
+
+  /* ---------- payment sheet: one person gives another money ---------- */
+  function openPay() {
+    if (state.readOnly) return;
+    var members = sortedMembers();
+    if (members.length < 2) {
+      toast('Add at least two people first.');
+      showTab('expenses');
+      $('#memberName').focus();
+      return;
+    }
+    var opts = function () { return members.map(function (m) { return h('option', { value: m.id, text: m.name }); }); };
+    var from = $('#payFrom'), to = $('#payTo');
+    from.replaceChildren.apply(from, opts());
+    to.replaceChildren.apply(to, opts());
+    var me = members.filter(isMe)[0];
+    from.value = (me || members[0]).id;
+    to.value = members.filter(function (m) { return m.id !== from.value; })[0].id;
+    $('#payAmount').value = '';
+    $('#payDate').value = todayISO();
+    $('#payError').textContent = '';
+    $('#savePay').disabled = false;
+    paySheet.showModal();
+    setTimeout(function () { $('#payAmount').focus(); }, 60);
+  }
+  $('#payBtn').addEventListener('click', openPay);
+  $('#closePay').addEventListener('click', function () { paySheet.close(); });
+  paySheet.addEventListener('click', function (e) { if (e.target === paySheet) paySheet.close(); });
+  $('#payForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var err = function (msg) { $('#payError').textContent = msg; };
+    err('');
+    var from = $('#payFrom').value, to = $('#payTo').value;
+    var amount = parseMoney($('#payAmount').value);
+    var date = /^\d{4}-\d{2}-\d{2}$/.test($('#payDate').value) ? $('#payDate').value : todayISO();
+    if (!byId[from] || !byId[to]) return err('Choose who paid and who got the money.');
+    if (from === to) return err('Pick two different people.');
+    if (!(amount > 0)) return err('Enter an amount greater than zero, like 500 or 249.50.');
+    if (amount > 1e12) return err('That amount is too large.');
+    var btn = $('#savePay');
+    btn.disabled = true;
+    var doc = { kind: 'settlement', from: from, to: to, amount: amount, date: date, createdAt: Date.now() };
+    var ok = await write(function () { return backend.putExpense(uid(), doc); });
+    btn.disabled = false;
+    if (ok) { paySheet.close(); toast(nameOf(from) + ' paid ' + nameOf(to) + ' ' + money(amount)); }
   });
 
   /* ---------- theme: dark unless the person picks light; the <head> script applies it before first paint ---------- */
