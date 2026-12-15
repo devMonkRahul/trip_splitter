@@ -1,6 +1,5 @@
 'use strict';
 const express = require('express');
-const accessCode = require('../middleware/accessCode');
 const requireUser = require('../middleware/requireUser');
 const loadTrip = require('../middleware/loadTrip');
 const { isId } = require('../utils/validate');
@@ -13,7 +12,6 @@ const expenses = require('../controllers/expenseController');
 const router = express.Router();
 const checkId = (req, res, next, id) => (isId(id) ? next() : bad(res, 'Invalid id.'));
 
-router.use(accessCode);
 router.param('tripId', checkId);
 router.param('id', checkId);
 

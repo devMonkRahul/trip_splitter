@@ -33,7 +33,7 @@ Vercel runs `app.js` as a single function and serves `public/` from its CDN. No 
 
 1. In [MongoDB Atlas](https://www.mongodb.com/atlas), under **Network Access**, allow `0.0.0.0/0`, because Vercel's outgoing IP addresses change. Copy the connection string, which looks like `mongodb+srv://user:password@cluster0.xxxxx.mongodb.net/`.
 2. Push this folder to a GitHub repository and import it at [vercel.com/new](https://vercel.com/new). Vercel detects Express; leave the build settings as they are.
-3. Under **Environment Variables**, add `MONGODB_URI` (the connection string) and, optionally, `ACCESS_CODE`.
+3. Under **Environment Variables**, add `MONGODB_URI` (the connection string).
 4. Deploy and open the URL. The first request after a quiet spell takes a moment while it connects to MongoDB; after that the connection is reused.
 
 Or deploy from the terminal with the Vercel CLI:
@@ -54,17 +54,29 @@ The CLI uploads everything except what `.vercelignore` lists (it does not read `
    - Build command: `npm install`
    - Start command: `npm start`
    - Environment variable `MONGODB_URI`: the connection string
-   - Optional `ACCESS_CODE`: a short code friends must enter once before they can sign in or create an account
-3. Open the service URL and share it (and the code, if you set one) with your friends.
+3. Open the service URL and share it with your friends.
 
 Railway, Fly.io, a VPS or any host that runs Node 20.19+ works the same way: install, set `MONGODB_URI`, run `npm start`. The app listens on `PORT` if the host sets it.
+
+## Android app
+
+`mobile/` is a [Capacitor](https://capacitorjs.com) shell that opens the live site (`server.url` in `mobile/capacitor.config.json`), so app users always get the latest deploy. The launcher icon is a vector in `mobile/android/app/src/main/res/drawable/`.
+
+Needs a JDK and the Android SDK (`ANDROID_HOME`). Then:
+
+```
+cd mobile
+npm install
+npm run apk
+```
+
+The APK lands in `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. It is debug-signed, which is fine for installing on your own phones; the Play Store needs a release build signed with your own key.
 
 ## Configuration
 
 | Variable | Purpose |
 | --- | --- |
 | `MONGODB_URI` | MongoDB connection string. Defaults to `mongodb://127.0.0.1:27017/trip_splitter`. If the string has no database name (Atlas strings usually don't), the app uses `trip_splitter`. |
-| `ACCESS_CODE` | Optional. When set, the page asks for this code and the API, sign-in included, rejects requests without it. Useful for limiting who can create an account. |
 | `PORT` | Port to listen on. Defaults to 3000. |
 
 ## Project layout
@@ -89,7 +101,6 @@ controllers/              C: one file per resource
   expenseController.js    add, edit and delete expenses
 routes/api.js             maps /api URLs to controllers
 middleware/
-  accessCode.js           checks the optional trip code (ACCESS_CODE)
   requireUser.js          401 unless someone is signed in
   ensureDb.js             waits for the database before API requests
   loadTrip.js             404 for trips that don't exist or aren't shared with you
@@ -110,7 +121,7 @@ public/index.html         V: the page people use (trips list and trip page)
 - **Accounts.** Passwords are hashed with scrypt (built into Node, no extra packages). Signing in sets an HttpOnly, SameSite=Lax cookie holding a random token; the database stores only the token's SHA-256 hash. A session lasts 30 days and renews itself while you keep using the app. Signing out ends it on the server.
 - **Who sees a trip.** The person who created it (its owner), and anyone whose account email matches the email of one of its people. The match is checked on every request, so it doesn't matter whether the account existed before they were added. Take someone's email off the trip and it leaves their list. Everyone else gets a 404, even if they have the link.
 - **Who can change what.** Anyone who can see a trip can rename it, change its currency, and add, edit or remove people and expenses. Only the owner can delete the trip. The person who creates a trip is added to it automatically, with their account's name and email.
-- Emails are not verified: whoever signs up with an email address sees the trips that address was added to. That's fine for a group of friends; if the app is open to strangers, set `ACCESS_CODE` so only people with the code can create accounts.
+- Emails are not verified: whoever signs up with an email address sees the trips that address was added to. That's fine for a group of friends; anyone with the URL can create an account.
 - Amounts are stored in paise or cents as whole numbers, so splits always add up exactly.
 - The server validates every write: shares must add up to the total, names and emails must be unique within a trip (ignoring case), an expense can only name people on its own trip, and a person who is part of an expense can't be removed.
 - A trip has three pages, each with its own link: **Expenses** (`/#/trip/<id>`: the people and the expense log), **Balances** (`/#/trip/<id>/balances`: who owes whom and the payments that settle up) and **Spending** (`/#/trip/<id>/spending`: what the trip cost each person, with their share of every expense). Switching pages doesn't reload the trip, and Back returns to the trips list.

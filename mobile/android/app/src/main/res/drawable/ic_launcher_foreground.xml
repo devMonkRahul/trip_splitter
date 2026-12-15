@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A coin split in two, with a paper plane flying through the gap. Keep it inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFC24A" android:pathData="M68.5,34.55A24,24 0,0 0,34.55 68.5Z" />
+    <path android:fillColor="#FFF0A81C" android:pathData="M63.55,39.5A17,17 0,0 0,39.5 63.55Z" />
+    <path android:fillColor="#FF6FD9A6" android:pathData="M73.45,39.5A24,24 0,0 1,39.5 73.45Z" />
+    <path android:fillColor="#FF43B983" android:pathData="M68.5,44.45A17,17 0,0 1,44.45 68.5Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.9" android:pathData="M42.6,63.9a1.5,1.5 0,1 0,3 0a1.5,1.5 0,1 0,-3 0z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.7" android:pathData="M39.16,67.44a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.5" android:pathData="M35.73,70.97a1.3,1.3 0,1 0,2.6 0a1.3,1.3 0,1 0,-2.6 0z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.3" android:pathData="M32.29,74.51a1.2,1.2 0,1 0,2.4 0a1.2,1.2 0,1 0,-2.4 0z" />
+    <group android:translateX="56.12" android:translateY="51.88" android:rotation="-45">
+        <path android:fillColor="#FF1A2456" android:strokeColor="#FF1A2456" android:strokeWidth="3.5"
+            android:strokeLineJoin="round" android:pathData="M12,0L-10,-7L-3,1.5L-6,8.5Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M12,0L-10,-7L-3,1.5Z" />
+        <path android:fillColor="#FFB7C3EE" android:pathData="M12,0L-3,1.5L-6,8.5Z" />
+    </group>
+</vector>

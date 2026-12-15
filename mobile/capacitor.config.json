@@ -1,0 +1,12 @@
+{
+  "appId": "com.tripsplitter.app",
+  "appName": "Trip Splitter",
+  "webDir": "www",
+  "server": {
+    "url": "https://trip-splitter-omega.vercel.app",
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0F1430"
+  }
+}

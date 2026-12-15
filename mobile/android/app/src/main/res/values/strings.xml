@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Trip Splitter</string>
+    <string name="title_activity_main">Trip Splitter</string>
+    <string name="package_name">com.tripsplitter.app</string>
+    <string name="custom_url_scheme">com.tripsplitter.app</string>
+</resources>

@@ -233,13 +233,6 @@ dialog.sheet::backdrop{background:rgba(8,12,32,.55)}
 .sheet-actions{display:flex;gap:.75rem}
 .sheet-actions .btn-primary{flex:1}
 
-dialog.gate{border:0;border-radius:20px;padding:0;width:min(24rem,calc(100% - 2.5rem));background:var(--surface);color:var(--ink)}
-dialog.gate::backdrop{background:var(--bg)}
-.gate form{padding:1.5rem}
-.gate h2{margin:0 0 .35rem}
-.gate p{margin:0 0 1rem;color:var(--muted)}
-.gate .btn{width:100%;margin-top:.75rem}
-
 /* Sign in */
 .auth-card{margin-top:1.75rem;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1.25rem}
 .auth-card .seg{margin-bottom:1.25rem}
@@ -423,16 +416,6 @@ dialog.gate::backdrop{background:var(--bg)}
   </form>
 </dialog>
 
-<dialog class="gate" id="gate" aria-labelledby="gateTitle">
-  <form id="gateForm" class="field-wrap" autocomplete="off">
-    <h2 id="gateTitle">Enter the trip code</h2>
-    <p>Whoever set up this trip can tell you the code.</p>
-    <p class="form-error" id="gateError" role="alert"></p>
-    <label class="field"><span class="sr">Trip code</span><input id="gateCode" type="password" autocomplete="current-password" placeholder="Trip code"></label>
-    <button type="submit" class="btn btn-primary">Unlock</button>
-  </form>
-</dialog>
-
 <script>
 (function () {
   'use strict';
@@ -586,12 +569,9 @@ dialog.gate::backdrop{background:var(--bg)}
   }
 
   /* ---------- server backend ---------- */
-  var LS_CODE = 'trip-splitter:code';
   function apiError(code, msg, status) { var e = new Error(msg || code); e.code = code; e.serverMsg = msg || ''; e.status = status || 0; return e; }
   async function api(method, url, body) {
     var headers = { 'Content-Type': 'application/json' };
-    var code = lsGet(LS_CODE);
-    if (code) headers['x-access-code'] = code;
     var res;
     try {
       res = await fetch(url, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
@@ -599,8 +579,7 @@ dialog.gate::backdrop{background:var(--bg)}
     if (!res.ok) {
       var data = {};
       try { data = (await res.json()) || {}; } catch (e) {}
-      // A 401 is either the trip code (ACCESS_CODE) or a sign-in that has ended. A wrong password is a plain 401.
-      if (res.status === 401 && data.code === 'access_code') { showGate(!!code); throw apiError('locked'); }
+      // A 401 with code "signin" is a sign-in that has ended. A wrong password is a plain 401.
       if (res.status === 401 && data.code === 'signin') { signedOut(); throw apiError('signin'); }
       throw apiError(res.status >= 500 ? 'unavailable' : 'rejected', String(data.error || ''), res.status);
     }
@@ -638,7 +617,7 @@ dialog.gate::backdrop{background:var(--bg)}
       } catch (e) {
         if (stale()) return;
         if (tripId && e.status === 404) { toast(e.serverMsg || 'That trip no longer exists.'); location.hash = '#/'; return; }
-        if (e.code !== 'locked' && e.code !== 'signin' && state.online !== false) { state.online = false; render(); }
+        if (e.code !== 'signin' && state.online !== false) { state.online = false; render(); }
       }
     }
     setInterval(function () { if (!document.hidden) refresh(); }, 4000);
@@ -657,24 +636,6 @@ dialog.gate::backdrop{background:var(--bg)}
     };
   }
 
-  /* trip code gate (only shown when the server sets ACCESS_CODE) */
-  function showGate(wrong) {
-    var g = $('#gate');
-    $('#gateError').textContent = wrong ? 'That code did not work. Check it and try again.' : '';
-    if (!g.open) g.showModal();
-    setTimeout(function () { $('#gateCode').focus(); }, 50);
-  }
-  $('#gateForm').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    var v = $('#gateCode').value.trim();
-    if (!v) return;
-    lsSet(LS_CODE, v);
-    $('#gate').close();
-    if (!state.authChecked) boot();
-    else if (backend) backend.refresh();
-  });
-  $('#gate').addEventListener('cancel', function (ev) { ev.preventDefault(); });
-
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function write(fn) {
     if (!backend) return false;
@@ -685,7 +646,7 @@ dialog.gate::backdrop{background:var(--bg)}
         await sleep(500 + Math.random() * 700);
         try { await fn(); return true; } catch (e2) { e = e2; code = e2 && e2.code; }
       }
-      if (code === 'locked' || code === 'signin') return false;
+      if (code === 'signin') return false;
       if (code === 'rejected') toast(e.serverMsg || 'That change was not accepted.');
       else toast('Could not reach the server, so that change did not save. Try again.');
       return false;
@@ -1290,7 +1251,6 @@ dialog.gate::backdrop{background:var(--bg)}
       var r = await api('GET', '/api/auth/me');
       if (r && r.user) signedIn(r.user); else signedOut();
     } catch (e) {
-      if (e.code === 'locked') return; // the trip code gate calls boot() again once the code is in
       state.online = false; render();
       setTimeout(boot, 4000);
     }
@@ -1349,7 +1309,6 @@ dialog.gate::backdrop{background:var(--bg)}
       signedIn(r.user);
     } catch (e) {
       authBusy = false; renderAuth();
-      if (e.code === 'locked') return;
       err(e.code === 'rejected' ? (e.serverMsg || 'That didn’t work. Check your details and try again.')
         : 'Couldn’t reach the server. Try again in a moment.');
     }
@@ -1358,7 +1317,7 @@ dialog.gate::backdrop{background:var(--bg)}
     var btn = $('#signOut');
     btn.disabled = true;
     try { await api('POST', '/api/auth/logout'); signedOut(); }
-    catch (e) { if (e.code !== 'locked') toast('Couldn’t sign out. Try again.'); }
+    catch (e) { toast('Couldn’t sign out. Try again.'); }
     btn.disabled = false;
   });
 

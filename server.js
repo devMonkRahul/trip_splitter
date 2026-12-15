@@ -10,7 +10,7 @@ const { prepare } = require('./utils/setup');
 (async () => {
   const conn = await prepare();
   const server = app.listen(config.port, () => {
-    console.log(`Trip splitter on http://localhost:${config.port} (storage: MongoDB "${conn.name}"${config.accessCode ? ', trip code on' : ''})`);
+    console.log(`Trip splitter on http://localhost:${config.port} (storage: MongoDB "${conn.name}")`);
   });
   const stop = () => server.close(() => db.disconnect().finally(() => process.exit(0)));
   process.on('SIGTERM', stop);
