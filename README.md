@@ -70,7 +70,9 @@ npm install
 npm run apk
 ```
 
-The APK lands in `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. It is debug-signed, which is fine for installing on your own phones; the Play Store needs a release build signed with your own key.
+The APK lands in `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. It is debug-signed, which is fine for installing on your own phones.
+
+To share the app, build a signed release instead with `npm run apk:release`, which writes `mobile/android/app/build/outputs/apk/release/app-release.apk`. Signing reads `mobile/android/keystore.properties`, a git-ignored file that names the keystore and its passwords. Without that file, the release APK comes out unsigned and won't install. Back up the keystore and that file: every update must be signed with the same key, or it won't install over the old app.
 
 ## Configuration
 
