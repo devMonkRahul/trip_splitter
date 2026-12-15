@@ -1402,6 +1402,7 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
       mode: e ? e.split : 'equal',
       among: new Set(e ? (e.among.length ? e.among : Object.keys(e.shares)) : members.map(function (m) { return m.id; })),
       exact: {},
+      locked: new Set(), // people whose exact amount was typed by hand
       armed: false
     };
     if (e && e.split === 'exact') Object.keys(e.shares).forEach(function (k) { form.exact[k] = plain(e.shares[k]); });
@@ -1451,13 +1452,35 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
       list.replaceChildren.apply(list, members.map(function (m) {
         var inp = h('input', { type: 'text', inputmode: 'decimal', class: 'exact-in', placeholder: '0', autocomplete: 'off', 'aria-label': 'Amount for ' + m.name });
         inp.value = form.exact[m.id] || '';
-        inp.addEventListener('input', function () { form.exact[m.id] = inp.value; updateSplit(); });
+        shareEls[m.id] = inp;
+        inp.addEventListener('input', function () { form.exact[m.id] = inp.value; form.locked.add(m.id); recalcExact(); updateSplit(); });
         return h('li', { class: 'on' },
           h('span', { class: 'pick' }, avatar(m.id), h('span', { class: 'n', text: m.name })),
           inp);
       }));
     }
     updateSplit();
+  }
+
+  // Exact split: amounts typed by hand stay as they are, and what is left of the total
+  // is shared equally by everyone else in the split.
+  function recalcExact() {
+    var total = parseMoney($('#fAmount').value);
+    if (!(total > 0)) return;
+    var left = total, auto = [];
+    sortedMembers().forEach(function (m) {
+      var raw = String(form.exact[m.id] || '').trim();
+      if (form.locked.has(m.id)) left -= raw ? parseMoney(raw) : 0;
+      else if (form.among.has(m.id)) auto.push(m.id);
+      else set(m.id, '');
+    });
+    if (isNaN(left)) return; // a typed amount isn't a number yet; updateSplit says so
+    var sh = auto.length ? equalShares(Math.max(left, 0), auto) : {};
+    auto.forEach(function (id) { set(id, plain(sh[id])); });
+    function set(id, v) {
+      form.exact[id] = v;
+      if (form.mode === 'exact' && shareEls[id]) shareEls[id].value = v;
+    }
   }
 
   function updateSplit() {
@@ -1497,20 +1520,11 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
     }
   }
 
-  $('#fAmount').addEventListener('input', updateSplit);
+  $('#fAmount').addEventListener('input', function () { if (form.mode === 'exact') recalcExact(); updateSplit(); });
   document.querySelectorAll('input[name=split]').forEach(function (r) {
     r.addEventListener('change', function () {
       if (!r.checked) return;
-      if (r.value === 'exact' && form.mode === 'equal') {
-        var total = parseMoney($('#fAmount').value);
-        var hasExact = Object.keys(form.exact).some(function (k) { return String(form.exact[k]).trim() !== ''; });
-        var ids = sortedMembers().map(function (m) { return m.id; }).filter(function (id) { return form.among.has(id); });
-        if (total > 0 && ids.length && !hasExact) {
-          var sh = equalShares(total, ids);
-          form.exact = {};
-          ids.forEach(function (id) { form.exact[id] = plain(sh[id]); });
-        }
-      }
+      if (r.value === 'exact') recalcExact();
       form.mode = r.value;
       $('#formError').textContent = '';
       renderSplit();
@@ -1597,13 +1611,11 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
       $('#memberName').focus();
       return;
     }
-    var opts = function () { return members.map(function (m) { return h('option', { value: m.id, text: m.name }); }); };
-    var from = $('#payFrom'), to = $('#payTo');
-    from.replaceChildren.apply(from, opts());
-    to.replaceChildren.apply(to, opts());
+    var from = $('#payFrom');
+    from.replaceChildren.apply(from, members.map(function (m) { return h('option', { value: m.id, text: m.name }); }));
     var me = members.filter(isMe)[0];
     from.value = (me || members[0]).id;
-    to.value = members.filter(function (m) { return m.id !== from.value; })[0].id;
+    fillPayTo();
     $('#payAmount').value = '';
     $('#payDate').value = todayISO();
     $('#payError').textContent = '';
@@ -1611,6 +1623,14 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
     paySheet.showModal();
     setTimeout(function () { $('#payAmount').focus(); }, 60);
   }
+  // Everyone but the person paying; keeps the chosen name if it is still there.
+  function fillPayTo() {
+    var from = $('#payFrom').value, to = $('#payTo'), keep = to.value;
+    var others = sortedMembers().filter(function (m) { return m.id !== from; });
+    to.replaceChildren.apply(to, others.map(function (m) { return h('option', { value: m.id, text: m.name }); }));
+    if (others.some(function (m) { return m.id === keep; })) to.value = keep;
+  }
+  $('#payFrom').addEventListener('change', fillPayTo);
   $('#payBtn').addEventListener('click', openPay);
   $('#closePay').addEventListener('click', function () { paySheet.close(); });
   paySheet.addEventListener('click', function (e) { if (e.target === paySheet) paySheet.close(); });
@@ -1622,7 +1642,6 @@ dialog.sheet::backdrop{background:rgba(8,11,25,.6)}
     var amount = parseMoney($('#payAmount').value);
     var date = /^\d{4}-\d{2}-\d{2}$/.test($('#payDate').value) ? $('#payDate').value : todayISO();
     if (!byId[from] || !byId[to]) return err('Choose who paid and who got the money.');
-    if (from === to) return err('Pick two different people.');
     if (!(amount > 0)) return err('Enter an amount greater than zero, like 500 or 249.50.');
     if (amount > 1e12) return err('That amount is too large.');
     var btn = $('#savePay');
